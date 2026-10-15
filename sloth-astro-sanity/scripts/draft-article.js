@@ -77,6 +77,9 @@ async function main() {
       subtitle: product.subtitle,
       blurb: product.blurb,
       ...(product.examples ? {examples: product.examples} : {}),
+      ...(product.keySpecs ? {keySpecs: product.keySpecs} : {}),
+      ...(product.bestFor ? {bestFor: product.bestFor} : {}),
+      ...(product.skipIf ? {skipIf: product.skipIf} : {}),
       ...(product.affiliateUrl ? {affiliateUrl: product.affiliateUrl} : {}),
       isEditorsPick: Boolean(product.isEditorsPick),
       ...(product.relatedLinks?.length
@@ -104,6 +107,32 @@ async function main() {
       : {}),
     buyingTips: roundup.buyingTips,
     pullQuote: roundup.pullQuote,
+    // The article footer promises a citation list whenever `sources` is
+    // non-empty, and [slug].astro renders FAQs as an accordion plus FAQPage
+    // structured data. This script used to drop both on the floor, so every
+    // document it wrote claimed "we rely on published testing" with nothing
+    // backing it. Pass them through; enrich-roundups.js backfills the older
+    // articles that were written before this was fixed.
+    ...(roundup.sources?.length
+      ? {
+          sources: roundup.sources.map((source, i) => ({
+            _type: 'source',
+            _key: `source${i}`,
+            title: source.title,
+            url: source.url,
+          })),
+        }
+      : {}),
+    ...(roundup.faqs?.length
+      ? {
+          faqs: roundup.faqs.map((faq, i) => ({
+            _type: 'faq',
+            _key: `faq${i}`,
+            question: faq.question,
+            answer: faq.answer,
+          })),
+        }
+      : {}),
   }
 
   if (dryRun) {
