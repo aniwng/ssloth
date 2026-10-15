@@ -28,7 +28,18 @@
  *   node enrich-roundups.js --slug best-e-readers-in-2026 --write
  *   node enrich-roundups.js --limit 5 --write
  *   node enrich-roundups.js --all --write    # re-run on articles already done
+ *
+ * No API key? Hand it the research instead of having it do the research:
+ *
+ *   node enrich-roundups.js --from out/enrichment.json
+ *   node enrich-roundups.js --from out/enrichment.json --write
+ *   node enrich-roundups.js --from out/enrichment.json --write --publish
+ *
+ * See loadFromFile() below for the file shape. Only the slugs present in the
+ * file are touched, so it works a batch at a time.
  */
+import {readFile} from 'node:fs/promises'
+import {resolve} from 'node:path'
 import 'dotenv/config'
 
 import {enrichRoundup} from './lib/claude.js'
@@ -47,6 +58,7 @@ const PUBLISH = has('--publish')
 const REDO = has('--all')
 const ONLY_SLUG = valueOf('--slug')
 const LIMIT = Number(valueOf('--limit') || 0)
+const FROM_FILE = valueOf('--from')
 
 const QUERY = `*[_type == "roundup" && defined(slug.current)] | order(publishedAt asc) {
   _id, title, category, "slug": slug.current, sources, faqs,
@@ -60,14 +72,37 @@ function needsEnrichment(roundup) {
   return (roundup.products ?? []).some((p) => !p.bestFor || !p.skipIf)
 }
 
+/**
+ * Loads enrichment payloads from a JSON file instead of calling the Claude
+ * API: `{"<slug>": {sources, faqs, products:[{rank, bestFor, skipIf, keySpecs}]}}`.
+ *
+ * Why this exists: the API path needs an ANTHROPIC_API_KEY, and the work it
+ * does — research the published testing for a topic, then write the FAQs and
+ * the per-pick "get it if / skip it if" — can equally be done by a person or
+ * by an agent that is already reading the repo, and handed over as a file.
+ * The payload goes through exactly the same validateEnrichment() checks and
+ * the same patch logic either way, so nothing about the output is more
+ * trusted for having come from a file.
+ */
+async function loadFromFile(path) {
+  const raw = JSON.parse(await readFile(resolve(path), 'utf8'))
+  const entries = new Map(Object.entries(raw))
+  if (entries.size === 0) throw new Error(`${path} contains no entries`)
+  return entries
+}
+
 async function main() {
   const client = getWriteClient()
+  const fromFile = FROM_FILE ? await loadFromFile(FROM_FILE) : null
   // 'published' so we enrich what readers actually see, not a stale draft
   // sitting next to it.
   const all = await client.withConfig({perspective: 'published'}).fetch(QUERY)
 
   let queue = all.filter((r) => (REDO ? true : needsEnrichment(r)))
   if (ONLY_SLUG) queue = queue.filter((r) => r.slug === ONLY_SLUG)
+  // A file covers a batch, not the whole site — anything it doesn't mention
+  // is left for a later batch rather than failing the run.
+  if (fromFile) queue = queue.filter((r) => fromFile.has(r.slug))
   if (LIMIT > 0) queue = queue.slice(0, LIMIT)
 
   if (queue.length === 0) {
@@ -85,7 +120,10 @@ async function main() {
     console.log(`[${index + 1}/${queue.length}] ${roundup.slug}`)
 
     try {
-      const {draft: payload, usage} = await enrichRoundup(roundup)
+      const {draft: payload, usage} = fromFile
+        ? {draft: fromFile.get(roundup.slug), usage: null}
+        : await enrichRoundup(roundup)
+      if (!payload) throw new Error(`no entry for "${roundup.slug}" in ${FROM_FILE}`)
       validateEnrichment(payload, roundup)
 
       const byRank = new Map(payload.products.map((p) => [p.rank, p]))
