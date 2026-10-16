@@ -35,6 +35,11 @@
  *   node enrich-roundups.js --from out/enrichment.json --write
  *   node enrich-roundups.js --from out/enrichment.json --write --publish
  *
+ * Add --drafts to work on the publishing queue (drafts not yet published)
+ * instead of live articles; those drafts are patched in place:
+ *
+ *   node enrich-roundups.js --drafts --from out/enrichment.json --write
+ *
  * See loadFromFile() below for the file shape. Only the slugs present in the
  * file are touched, so it works a batch at a time.
  */
@@ -59,11 +64,19 @@ const REDO = has('--all')
 const ONLY_SLUG = valueOf('--slug')
 const LIMIT = Number(valueOf('--limit') || 0)
 const FROM_FILE = valueOf('--from')
+const DRAFTS = has('--drafts')
 
-const QUERY = `*[_type == "roundup" && defined(slug.current)] | order(publishedAt asc) {
+// _key is what lets the patch below touch only the new fields on each product.
+// The projection is deliberately narrow; it must never be written back whole.
+const FIELDS = `{
   _id, title, category, "slug": slug.current, sources, faqs,
-  products[]{rank, name, subtitle, blurb, bestFor, skipIf, keySpecs}
+  products[]{_key, rank, name, subtitle, blurb, bestFor, skipIf, keySpecs}
 }`
+// --drafts targets the publishing queue (drafts never yet published) instead of
+// live articles, so new roundups can be enriched before they go out.
+const QUERY = DRAFTS
+  ? `*[_type == "roundup" && defined(slug.current) && _id in path("drafts.**")] | order(publishedAt asc) ${FIELDS}`
+  : `*[_type == "roundup" && defined(slug.current)] | order(publishedAt asc) ${FIELDS}`
 
 /** An article still needs a pass if any of the supporting fields is missing. */
 function needsEnrichment(roundup) {
@@ -96,7 +109,7 @@ async function main() {
   const fromFile = FROM_FILE ? await loadFromFile(FROM_FILE) : null
   // 'published' so we enrich what readers actually see, not a stale draft
   // sitting next to it.
-  const all = await client.withConfig({perspective: 'published'}).fetch(QUERY)
+  const all = await client.withConfig({perspective: DRAFTS ? 'raw' : 'published'}).fetch(QUERY)
 
   let queue = all.filter((r) => (REDO ? true : needsEnrichment(r)))
   if (ONLY_SLUG) queue = queue.filter((r) => r.slug === ONLY_SLUG)
@@ -127,7 +140,7 @@ async function main() {
       validateEnrichment(payload, roundup)
 
       const byRank = new Map(payload.products.map((p) => [p.rank, p]))
-      const patch = {
+      const set = {
         sources: payload.sources.map((source, i) => ({
           _type: 'source',
           _key: `source${i}`,
@@ -140,46 +153,56 @@ async function main() {
           question: faq.question,
           answer: faq.answer,
         })),
-        // Rebuilt from the EXISTING products, with only the new fields merged
-        // in — never from the model's copy of them, so a hallucinated product
-        // name can't overwrite a real one.
-        products: roundup.products.map((product) => {
-          const extra = byRank.get(product.rank) ?? {}
-          return {
-            ...product,
-            _type: 'product',
-            _key: `product${product.rank}`,
-            bestFor: extra.bestFor,
-            skipIf: extra.skipIf,
-            ...(extra.keySpecs ? {keySpecs: extra.keySpecs} : {}),
-          }
-        }),
+      }
+      // Set only the new fields on each existing product, addressed by _key.
+      // This used to rebuild the whole products array from the narrow query
+      // projection above, which would have silently deleted every product's
+      // affiliateUrl, isEditorsPick, image and examples. Path-level sets leave
+      // everything else on the product exactly as it was, and since the paths
+      // come from the existing documents, a payload can't rename or add picks.
+      for (const product of roundup.products) {
+        if (!product._key) throw new Error(`rank ${product.rank} has no _key; refusing to patch`)
+        const extra = byRank.get(product.rank) ?? {}
+        const at = `products[_key=="${product._key}"]`
+        set[`${at}.bestFor`] = extra.bestFor
+        set[`${at}.skipIf`] = extra.skipIf
+        if (extra.keySpecs) set[`${at}.keySpecs`] = extra.keySpecs
       }
 
-      console.log(`      ${patch.sources.length} sources, ${patch.faqs.length} FAQs`)
-      for (const product of patch.products) {
+      console.log(`      ${set.sources.length} sources, ${set.faqs.length} FAQs`)
+      for (const product of roundup.products) {
+        const extra = byRank.get(product.rank) ?? {}
         console.log(`      ${product.rank}. ${product.name}`)
-        console.log(`         get it if:  ${product.bestFor}`)
-        console.log(`         skip it if: ${product.skipIf}`)
-        if (product.keySpecs) console.log(`         specs:      ${product.keySpecs}`)
+        console.log(`         get it if:  ${extra.bestFor}`)
+        console.log(`         skip it if: ${extra.skipIf}`)
+        if (extra.keySpecs) console.log(`         specs:      ${extra.keySpecs}`)
       }
       if (usage) console.log(`      tokens: ${usage.input_tokens} in / ${usage.output_tokens} out`)
 
       if (WRITE) {
-        // Bumping updatedAt is honest here: the page genuinely gained content.
-        const targetId = PUBLISH ? roundup._id : `drafts.${roundup._id.replace(/^drafts\./, '')}`
+        const now = new Date().toISOString()
+        let targetId
 
-        if (PUBLISH) {
-          await client.patch(targetId).set({...patch, updatedAt: new Date().toISOString()}).commit()
+        if (DRAFTS) {
+          // A queued draft is patched in place. No updatedAt bump: it hasn't
+          // been published yet, and an updatedAt earlier than its publishedAt
+          // would render as "updated" before the article existed.
+          targetId = roundup._id
+          await client.patch(targetId).set(set).commit()
+        } else if (PUBLISH) {
+          // Bumping updatedAt is honest here: the page genuinely gained content.
+          targetId = roundup._id
+          await client.patch(targetId).set({...set, updatedAt: now}).commit()
         } else {
-          // createOrReplace rather than patch: a draft may not exist yet, and
-          // patching a missing document fails.
-          await client.createOrReplace({
-            ...(await client.withConfig({perspective: 'published'}).getDocument(roundup._id)),
-            _id: targetId,
-            ...patch,
-            updatedAt: new Date().toISOString(),
-          })
+          // Draft for review: copy the published doc to a draft only if there
+          // isn't one already (so in-progress edits survive), then patch it.
+          // Note publish-due.js promotes any draft whose publishedAt has passed,
+          // which for a live article is always — so this draft goes out on the
+          // next daily run unless someone discards it first.
+          targetId = `drafts.${roundup._id}`
+          const published = await client.withConfig({perspective: 'published'}).getDocument(roundup._id)
+          await client.createIfNotExists({...published, _id: targetId})
+          await client.patch(targetId).set({...set, updatedAt: now}).commit()
         }
         console.log(`      saved → ${studioUrl({_id: targetId})}`)
       }
