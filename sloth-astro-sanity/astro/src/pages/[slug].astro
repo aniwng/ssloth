@@ -172,6 +172,30 @@ const breadcrumbJsonLd = {
     }
 
     {
+      // At-a-glance comparison, only when every pick carries a bestFor line, so
+      // older thin documents don't render a half-empty table.
+      roundup.ranked !== false && products.length > 1 && products.every((p) => p.bestFor) && (
+        <div class="compare">
+          <h2 class="compare-title">Quick comparison</h2>
+          <table>
+            <thead>
+              <tr><th scope="col">Pick</th><th scope="col">Get it if</th><th scope="col">Key specs</th></tr>
+            </thead>
+            <tbody>
+              {products.map((product) => (
+                <tr>
+                  <th scope="row">{product.name}<span>{product.subtitle}</span></th>
+                  <td>{product.bestFor}</td>
+                  <td>{product.keySpecs || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+
+    {
       roundup.ranked !== false ? (
         <div
           class={[
