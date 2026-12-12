@@ -6,6 +6,12 @@
  * (and beyond) queued drafts go live on their planned dates without a human
  * clicking "Publish" in Studio.
  *
+ * Completeness gate: a due draft that is missing a cover image, cited
+ * sources, FAQs, or the per-product specs / "get it if" / "skip it if"
+ * lines is also skipped. Ad networks judge thin affiliate pages as low
+ * value, so nothing goes live unattended without them. See
+ * missingContent() for the exact bar.
+ *
  * Pre-publish step: each due draft's affiliate links get checked (see
  * lib/affiliateLinks.js) before it's promoted. A draft with a confirmed
  * dead link is skipped — left as a draft for a human to fix — rather than
@@ -42,7 +48,8 @@ async function main() {
 
   if (due.length === 0) {
     console.log('Nothing due — no drafts with publishedAt in the past.')
-    setOutput('published', 'false')
+    const edited = dryRun ? 0 : await recentlyEditedCount(client)
+    setOutput('published', edited > 0 ? 'true' : 'false')
     return
   }
 
@@ -55,6 +62,13 @@ async function main() {
 
     console.log(`\n${draft.title}`)
     console.log(`  ${draft._id} -> ${publishedId}  (was due ${draft.publishedAt})`)
+
+    const missing = missingContent(draft)
+    if (missing.length) {
+      console.log(`  SKIPPED: incomplete, left as draft (${missing.join('; ')})`)
+      skippedSlugs.push(slug)
+      continue
+    }
 
     const linkReport = await checkRoundup(draft)
     console.log(formatReport(linkReport))
@@ -81,11 +95,38 @@ async function main() {
 
   console.log(`\nPublished ${publishedSlugs.length} roundup(s): ${publishedSlugs.join(', ') || 'none'}`)
   if (skippedSlugs.length) {
-    console.log(`Skipped ${skippedSlugs.length} due to broken links: ${skippedSlugs.join(', ')}`)
+    console.log(`Skipped ${skippedSlugs.length} (broken links or incomplete): ${skippedSlugs.join(', ')}`)
   }
-  setOutput('published', publishedSlugs.length > 0 ? 'true' : 'false')
+  // Edits to already-published roundups only reach the static site on a
+  // deploy, so also deploy when any published roundup changed recently.
+  const recentlyEdited = await recentlyEditedCount(client)
+  setOutput('published', publishedSlugs.length > 0 || recentlyEdited > 0 ? 'true' : 'false')
   setOutput('slugs', publishedSlugs.join(', '))
   setOutput('skipped', skippedSlugs.join(', '))
+}
+
+async function recentlyEditedCount(client) {
+  const n = await client.fetch(
+    `count(*[_type == "roundup" && !(_id in path("drafts.**")) && dateTime(_updatedAt) > dateTime(now()) - 60*60*26])`,
+  )
+  if (n > 0) console.log(`${n} published roundup(s) edited in the last day; deploying.`)
+  return n
+}
+
+/**
+ * What a draft still lacks before it may publish unattended. Empty means ready.
+ * Unranked guides (gift ideas, event guides) may have items without
+ * affiliate links; the per-product fields are only required on linked items.
+ */
+function missingContent(doc) {
+  const missing = []
+  if (!doc.heroImage?.asset) missing.push('no cover image')
+  if ((doc.sources?.length || 0) < 3) missing.push('fewer than 3 sources')
+  if ((doc.faqs?.length || 0) < 3) missing.push('fewer than 3 FAQs')
+  const linked = (doc.products || []).filter((p) => p.affiliateUrl)
+  const thin = linked.filter((p) => !p.keySpecs || !p.bestFor || !p.skipIf)
+  if (thin.length) missing.push(`${thin.length} product(s) missing keySpecs/bestFor/skipIf`)
+  return missing
 }
 
 /** No-op outside GitHub Actions (GITHUB_OUTPUT unset). */
