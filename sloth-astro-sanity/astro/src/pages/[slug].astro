@@ -5,6 +5,7 @@ import ProductImage from '../components/ProductImage.astro'
 import RoundupCard from '../components/RoundupCard.astro'
 import {getRoundups, introToHtml, introToPlainText, formatMonth, withAffiliateTag} from '../lib/roundups.js'
 import {AUTHOR, AUTHOR_JSONLD} from '../lib/author.js'
+import {imageUrl} from '../lib/sanityClient.js'
 
 // ONE template for every roundup. New Sanity documents become new pages
 // automatically. If you ever find yourself creating article-2.astro, the
@@ -51,7 +52,8 @@ const hasAffiliateLinks = roundup.ranked !== false
 const publishedISO = roundup.publishedAt ? new Date(roundup.publishedAt).toISOString() : undefined
 const modifiedISO = roundup.updatedAt ? new Date(roundup.updatedAt).toISOString() : publishedISO
 const canonicalUrl = new URL(`/${roundup.slug}/`, Astro.site).toString()
-const absoluteImage = roundup.heroImage ? new URL(roundup.heroImage, Astro.site).toString() : undefined
+const heroSrc = imageUrl(roundup.heroImage, {width: 1200, height: 630})
+const absoluteImage = heroSrc ? new URL(heroSrc, Astro.site).toString() : undefined
 
 const articleJsonLd = {
   '@context': 'https://schema.org',
@@ -166,6 +168,30 @@ const breadcrumbJsonLd = {
             <a href="/how-we-pick/">How we pick</a>.
           </span>
         </p>
+      )
+    }
+
+    {
+      // At-a-glance comparison, only when every pick carries a bestFor line, so
+      // older thin documents don't render a half-empty table.
+      roundup.ranked !== false && products.length > 1 && products.every((p) => p.bestFor) && (
+        <div class="compare">
+          <h2 class="compare-title">Quick comparison</h2>
+          <table>
+            <thead>
+              <tr><th scope="col">Pick</th><th scope="col">Get it if</th><th scope="col">Key specs</th></tr>
+            </thead>
+            <tbody>
+              {products.map((product) => (
+                <tr>
+                  <th scope="row">{product.name}<span>{product.subtitle}</span></th>
+                  <td>{product.bestFor}</td>
+                  <td>{product.keySpecs || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )
     }
 

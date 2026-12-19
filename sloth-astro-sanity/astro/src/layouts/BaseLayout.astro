@@ -1,4 +1,5 @@
 ---
+import {imageUrl} from '../lib/sanityClient.js'
 import '../styles/style.css'
 
 const {
@@ -21,7 +22,10 @@ const isAbout = path.startsWith('/about')
 const isArchive = path.startsWith('/roundups')
 const year = new Date().getFullYear()
 const canonicalUrl = new URL(path, Astro.site)
-const absoluteImage = image ? new URL(image, Astro.site).toString() : undefined
+// `image` may be a Sanity image object or a plain path; resolve either to a
+// 1200x630 URL (the size share cards expect) before making it absolute.
+const imageSrc = imageUrl(image, {width: 1200, height: 630})
+const absoluteImage = imageSrc ? new URL(imageSrc, Astro.site).toString() : undefined
 
 const siteJsonLd = {
   '@context': 'https://schema.org',
