@@ -1,0 +1,194 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import PawIcon from '../../components/PawIcon.astro'
+import {getRoundup} from '../../lib/roundups.js'
+import {getTool, slugToText} from '../../lib/tools.js'
+
+const tool = getTool('appliance-running-cost')
+const url = new URL(`/tools/${tool.slug}/`, Astro.site).toString()
+const description =
+  'Work out what an appliance costs to run from its watts, hours of use and your electricity rate. Shows the formula and sources.'
+
+// EIA, Electric Power Monthly table 5.6.A, U.S. residential average price,
+// October 2026 (preliminary). Update this pair when a newer month is published.
+const RATE_CENTS = 18.64
+const RATE_MONTH = 'October 2026'
+
+const related = await Promise.all(
+  tool.related.map(async (slug) => ({slug, title: (await getRoundup(slug))?.title ?? slugToText(slug)})),
+)
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: tool.title,
+  url,
+  description,
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Any (runs in a web browser)',
+  isAccessibleForFree: true,
+  offers: {'@type': 'Offer', price: '0', priceCurrency: 'USD'},
+}
+---
+
+<BaseLayout title="Appliance running cost calculator | Shopping Sloth" description={description} jsonLd={jsonLd}>
+  <div class="wrap tool-page">
+    <div class="page-head">
+      <div class="eyebrow">
+        <PawIcon size={12} />
+        tool
+      </div>
+      <h1>Appliance running cost calculator</h1>
+      <p class="lede">
+        See what a heater, dehumidifier or any plug-in appliance costs to run. Pick a preset or type
+        its watts, then use the rate from your own electric bill.
+      </p>
+    </div>
+
+    <form class="tool" id="calc" novalidate onsubmit="return false">
+      <div class="tool-grid">
+        <div>
+          <label for="preset">Appliance preset</label>
+          <select id="preset">
+            <option value="1500" selected>Portable space heater, high (1500 W)</option>
+            <option value="750">Portable space heater, low (750 W)</option>
+            <option value="785">Dehumidifier (785 W)</option>
+            <option value="725">Refrigerator, frost-free 16 cu ft (725 W)</option>
+            <option value="120">Flat-screen TV (120 W)</option>
+            <option value="50">Laptop (50 W)</option>
+            <option value="custom">Custom (type the watts)</option>
+          </select>
+        </div>
+        <div>
+          <label for="watts">Watts</label>
+          <input id="watts" type="number" inputmode="decimal" min="0" step="any" value="1500" />
+        </div>
+        <div>
+          <label for="hours">Hours per day</label>
+          <input id="hours" type="number" inputmode="decimal" min="0" max="24" step="any" value="8" />
+        </div>
+        <div>
+          <label for="days">Days</label>
+          <input id="days" type="number" inputmode="decimal" min="0" step="any" value="30" />
+        </div>
+        <div>
+          <label for="rate">Electricity rate (cents per kWh)</label>
+          <input id="rate" type="number" inputmode="decimal" min="0" step="any" value={RATE_CENTS} />
+        </div>
+      </div>
+      <p class="tool-error" id="error" role="alert"></p>
+      <div class="tool-results" id="results" aria-live="polite">
+        <div class="tool-result"><strong id="out-kwh">-</strong><span>kWh for the period</span></div>
+        <div class="tool-result"><strong id="out-cost">-</strong><span>cost for the period</span></div>
+        <div class="tool-result"><strong id="out-hour">-</strong><span>cost per hour</span></div>
+        <div class="tool-result"><strong id="out-month">-</strong><span>cost per 30-day month</span></div>
+      </div>
+    </form>
+
+    <div class="prose">
+      <p>
+        The starting rate is {RATE_CENTS} cents per kWh, the U.S. average residential price for {RATE_MONTH}
+        from the U.S. Energy Information Administration (a preliminary figure). Your rate will differ by
+        state and utility, so use the rate on your own bill.
+      </p>
+
+      <h2>How this is calculated</h2>
+      <p>
+        kWh = watts x hours per day x days / 1000. Cost = kWh x rate in cents / 100. Cost per hour is
+        watts / 1000 x rate. The 30-day month figure uses your hours per day for 30 days.
+      </p>
+      <p>
+        Worked example: a 1500 W heater for 8 hours a day for 30 days is 1500 x 8 x 30 / 1000 = 360 kWh.
+        At 17 cents per kWh that is 360 x 0.17 = $61.20.
+      </p>
+
+      <h2>Sources</h2>
+      <ul>
+        <li>
+          <a href="https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a" rel="noopener">U.S. Energy Information Administration, Electric Power Monthly, table 5.6.A</a>:
+          U.S. residential average price, {RATE_CENTS} cents per kWh in {RATE_MONTH} (preliminary).
+        </li>
+        <li>
+          <a href="https://www.pubs.ext.vt.edu/2901/2901-9014/2901-9014.html" rel="noopener">Virginia Cooperative Extension, Estimating Appliance and Home Electronic Energy Use (2020)</a>:
+          the formula (wattage x hours per day / 1000 = daily kWh) and the typical wattages used in the
+          presets: portable heater 750 to 1500 W, dehumidifier 785 W, frost-free 16 cu ft refrigerator
+          725 W, flat-screen TV 120 W, laptop 50 W. Real models vary, so check the label on yours.
+        </li>
+      </ul>
+
+      <h2>What this can't tell you</h2>
+      <p>
+        Wattage on a label is usually the maximum draw. Thermostat-controlled appliances such as heaters,
+        refrigerators and dehumidifiers cycle on and off, so real use is often lower than the hours they
+        are plugged in. Rates can include tiers, time-of-use pricing and fixed fees that this does not
+        model.
+      </p>
+
+      <h2>Related roundups</h2>
+      <ul>
+        {related.map((r) => <li><a href={`/${r.slug}/`}>{r.title}</a></li>)}
+      </ul>
+    </div>
+  </div>
+
+  <script is:inline>
+    // calc:start
+    function toNum(v) {
+      if (v === null || v === undefined || String(v).trim() === '') return NaN
+      return Number(v)
+    }
+
+    function validate(v) {
+      const names = {watts: 'Watts', hours: 'Hours per day', days: 'Days', rate: 'Rate'}
+      for (const key of ['watts', 'hours', 'days', 'rate']) {
+        if (!Number.isFinite(v[key])) return names[key] + ' needs a number.'
+        if (v[key] < 0) return names[key] + ' cannot be negative.'
+        if (v[key] === 0) return names[key] + ' needs to be more than zero.'
+      }
+      if (v.hours > 24) return 'Hours per day cannot be more than 24.'
+      return ''
+    }
+
+    function runningCost(v) {
+      const kwh = (v.watts * v.hours * v.days) / 1000
+      const cost = (kwh * v.rate) / 100
+      const perHour = ((v.watts / 1000) * v.rate) / 100
+      const perMonth = (((v.watts * v.hours * 30) / 1000) * v.rate) / 100
+      return {kwh, cost, perHour, perMonth}
+    }
+    // calc:end
+
+    const money = (n) => '$' + n.toFixed(2)
+    const $ = (id) => document.getElementById(id)
+    const preset = $('preset')
+
+    function update() {
+      const v = {
+        watts: toNum($('watts').value),
+        hours: toNum($('hours').value),
+        days: toNum($('days').value),
+        rate: toNum($('rate').value),
+      }
+      const error = validate(v)
+      $('error').textContent = error
+      $('results').hidden = Boolean(error)
+      if (error) return
+      const r = runningCost(v)
+      $('out-kwh').textContent = r.kwh.toFixed(2)
+      $('out-cost').textContent = money(r.cost)
+      $('out-hour').textContent = money(r.perHour)
+      $('out-month').textContent = money(r.perMonth)
+    }
+
+    preset.addEventListener('change', () => {
+      if (preset.value !== 'custom') $('watts').value = preset.value
+      update()
+    })
+    $('watts').addEventListener('input', () => {
+      const match = Array.from(preset.options).find((o) => o.value === $('watts').value)
+      preset.value = match ? match.value : 'custom'
+    })
+    document.querySelectorAll('#calc input').forEach((el) => el.addEventListener('input', update))
+    update()
+  </script>
+</BaseLayout>

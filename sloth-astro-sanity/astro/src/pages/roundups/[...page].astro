@@ -2,14 +2,14 @@
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import PawIcon from '../../components/PawIcon.astro'
 import RoundupCard from '../../components/RoundupCard.astro'
-import {getRoundups} from '../../lib/roundups.js'
+import {getActiveRoundups} from '../../lib/roundups.js'
 
 // The full archive, newest first. The homepage only surfaces the newest
 // handful, so this is the one place every roundup stays reachable — split
 // into static pages rather than a carousel or a JS "load more" so each
 // article is a crawlable link on a real URL.
 export async function getStaticPaths({paginate}) {
-  const roundups = await getRoundups()
+  const roundups = await getActiveRoundups()
   return paginate(roundups, {pageSize: 12})
 }
 

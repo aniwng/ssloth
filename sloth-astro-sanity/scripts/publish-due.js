@@ -18,6 +18,10 @@
  * letting a 404'd Amazon link go live unattended; every other due draft
  * still publishes normally.
  *
+ * Pause switch: with PAUSE_PUBLISHING=true nothing is promoted and drafts stay
+ * drafts. Edits to already-published roundups still trigger a deploy. Set it
+ * in the workflow env (publish-scheduled.yml) and flip it to 'false' to resume.
+ *
  *   PUBLIC_SANITY_PROJECT_ID=... SANITY_WRITE_TOKEN=... node publish-due.js
  *   node publish-due.js --dry-run   # print what would be published, write nothing
  */
@@ -41,6 +45,13 @@ async function main() {
     token,
     useCdn: false,
   })
+
+  if (process.env.PAUSE_PUBLISHING === 'true') {
+    console.log('Publishing is paused (PAUSE_PUBLISHING=true); drafts left as drafts.')
+    const edited = dryRun ? 0 : await recentlyEditedCount(client)
+    setOutput('published', edited > 0 ? 'true' : 'false')
+    return
+  }
 
   const due = await client.fetch(
     `*[_type == "roundup" && _id in path("drafts.**") && publishedAt <= now()] | order(publishedAt asc)`,

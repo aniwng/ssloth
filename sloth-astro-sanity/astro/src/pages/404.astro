@@ -2,13 +2,13 @@
 import BaseLayout from '../layouts/BaseLayout.astro'
 import PawIcon from '../components/PawIcon.astro'
 import RoundupCard from '../components/RoundupCard.astro'
-import {getRoundups} from '../lib/roundups.js'
+import {getActiveRoundups} from '../lib/roundups.js'
 
 // There was no 404 page, so a mistyped or retired URL fell through to the
 // host's default — a bare "not found" with no header, no navigation, and no
 // way back into the site. A dead end like that is a bad experience for a
 // reader and reads as an unfinished site to anyone reviewing it.
-const recent = (await getRoundups()).slice(0, 3)
+const recent = (await getActiveRoundups()).slice(0, 3)
 ---
 
 <BaseLayout

@@ -2,10 +2,10 @@
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import PawIcon from '../../components/PawIcon.astro'
 import RoundupCard from '../../components/RoundupCard.astro'
-import {getRoundups, CATEGORIES} from '../../lib/roundups.js'
+import {getActiveRoundups, CATEGORIES} from '../../lib/roundups.js'
 
 export async function getStaticPaths() {
-  const roundups = await getRoundups()
+  const roundups = await getActiveRoundups()
   return CATEGORIES.map((category) => ({
     params: {category},
     props: {category, roundups: roundups.filter((r) => r.category === category)},
@@ -80,7 +80,7 @@ const description = `${blurb.lede} ${count} Shopping Sloth ${category} roundup${
         <p class="lede">{blurb.lede}</p>
         <p>{blurb.body}</p>
         <p>
-          {count} roundup{count === 1 ? '' : 's'} here so far. Every one lists the reviews and testing it
+          {count} roundup{count === 1 ? '' : 's'} here right now. Every one lists the reviews and testing it
           was built from — we don't test products ourselves. <a href="/how-we-pick/">How we pick</a>.
         </p>
       </div>
@@ -93,7 +93,7 @@ const description = `${blurb.lede} ${count} Shopping Sloth ${category} roundup${
             ))}
           </div>
         ) : (
-          <div class="empty">Nothing here yet. We're taking our time.</div>
+          <div class="empty">Nothing here right now.</div>
         )
       }
     </div>

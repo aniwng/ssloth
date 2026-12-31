@@ -1,0 +1,41 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import PawIcon from '../../components/PawIcon.astro'
+import {TOOLS, toolPath} from '../../lib/tools.js'
+---
+
+<BaseLayout
+  title="Tools | Shopping Sloth"
+  description="Free calculators for running costs, air purifier room size and power station runtime. Each one shows its formula and sources."
+>
+  <div class="wrap">
+    <div class="page-head">
+      <div class="eyebrow">
+        <PawIcon size={12} />
+        tools
+      </div>
+      <h1>Tools</h1>
+      <p class="page-lede">
+        Small free calculators that run in your browser. Each one shows its formula and links its sources.
+      </p>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="wrap">
+      <ul class="archive-list">
+        {
+          TOOLS.map((tool) => (
+            <li>
+              <span>
+                <a href={toolPath(tool)}>{tool.title}</a>
+                <br />
+                <span class="card-meta">{tool.blurb}</span>
+              </span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+</BaseLayout>
