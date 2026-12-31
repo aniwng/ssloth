@@ -3,8 +3,9 @@ import BaseLayout from '../layouts/BaseLayout.astro'
 import PawIcon from '../components/PawIcon.astro'
 import ProductImage from '../components/ProductImage.astro'
 import RoundupCard from '../components/RoundupCard.astro'
-import {getRoundups, introToHtml, introToPlainText, formatMonth, withAffiliateTag} from '../lib/roundups.js'
+import {getRoundups, getActiveRoundups, introToHtml, introToPlainText, formatMonth, withAffiliateTag} from '../lib/roundups.js'
 import {AUTHOR, AUTHOR_JSONLD} from '../lib/author.js'
+import {toolForRoundup} from '../lib/tools.js'
 import {imageUrl} from '../lib/sanityClient.js'
 
 // ONE template for every roundup. New Sanity documents become new pages
@@ -12,19 +13,23 @@ import {imageUrl} from '../lib/sanityClient.js'
 // pattern has broken — fix it here instead of adding a file.
 export async function getStaticPaths() {
   const roundups = await getRoundups()
+  // Slug pages exist for every roundup, archived or not, but "more roundups"
+  // only ever points at active ones.
+  const active = await getActiveRoundups()
   return roundups.map((roundup) => {
     // Same-category picks first (most relevant to a reader who just finished
     // this one), padded out with the newest other roundups if the category
     // doesn't have three others yet. Keeps every article page linking to a
     // few more affiliate-bearing pages instead of dead-ending after one read.
-    const sameCategory = roundups.filter((r) => r.slug !== roundup.slug && r.category === roundup.category)
-    const others = roundups.filter((r) => r.slug !== roundup.slug && r.category !== roundup.category)
+    const sameCategory = active.filter((r) => r.slug !== roundup.slug && r.category === roundup.category)
+    const others = active.filter((r) => r.slug !== roundup.slug && r.category !== roundup.category)
     const related = [...sameCategory, ...others].slice(0, 3)
     return {params: {slug: roundup.slug}, props: {roundup, related}}
   })
 }
 
 const {roundup, related} = Astro.props
+const tool = toolForRoundup(roundup.slug)
 const intro = introToHtml(roundup.intro)
 const description = introToPlainText(roundup.intro)
 const updated = formatMonth(roundup.updatedAt ?? roundup.publishedAt)
@@ -130,6 +135,7 @@ const breadcrumbJsonLd = {
   image={roundup.heroImage}
   type="article"
   jsonLd={[articleJsonLd, breadcrumbJsonLd, itemListJsonLd, faqJsonLd].filter(Boolean)}
+  robots={roundup.archived === true ? 'noindex, follow' : undefined}
 >
   <div class={`wrap cat-${roundup.category}`}>
     <div class="article-head">
@@ -145,7 +151,24 @@ const breadcrumbJsonLd = {
       <ProductImage source={roundup.heroImage} width={1400} height={440} alt={roundup.title} eager />
     </div>
 
+    {
+      roundup.archived === true && (
+        <p class="archived-note">
+          This roundup is archived. It stays online but is no longer updated.{' '}
+          <a href="/roundups/">see current roundups</a>
+        </p>
+      )
+    }
+
     <div class="intro" set:html={intro} />
+
+    {
+      tool && (
+        <p class="tool-callout">
+          {tool.callout} <a href={`/tools/${tool.slug}/`}>{tool.calloutLink}</a>
+        </p>
+      )
+    }
 
     {
       hasAffiliateLinks && (

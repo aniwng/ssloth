@@ -3,9 +3,10 @@ import BaseLayout from '../layouts/BaseLayout.astro'
 import PawIcon from '../components/PawIcon.astro'
 import ProductImage from '../components/ProductImage.astro'
 import RoundupCard from '../components/RoundupCard.astro'
-import {getRoundups, CATEGORIES, formatMonth} from '../lib/roundups.js'
+import {TOOLS, toolPath} from '../lib/tools.js'
+import {getActiveRoundups, CATEGORIES, formatMonth} from '../lib/roundups.js'
 
-const roundups = await getRoundups()
+const roundups = await getActiveRoundups()
 // The newest roundup is promoted into the hero so the fold carries real
 // content, not just a tagline. The grid below picks up from the second.
 const [featured, ...rest] = roundups
@@ -115,6 +116,29 @@ const searchIndex = roundups.map((r) => ({slug: r.slug, title: r.title, category
           </div>
         )
       }
+    </div>
+  </section>
+
+  <section class="section" id="tools">
+    <div class="wrap">
+      <div class="section-head">
+        <PawIcon size={13} />
+        <h2>tools</h2>
+        <a class="section-link" href="/tools/">
+          all tools <span aria-hidden="true">→</span>
+        </a>
+      </div>
+      <div class="cat-row tools-row">
+        {
+          TOOLS.map((tool) => (
+            <a class="cat-pill tools-pill" href={toolPath(tool)}>
+              {tool.title}
+              <br />
+              <span class="card-meta">{tool.blurb}</span>
+            </a>
+          ))
+        }
+      </div>
     </div>
   </section>
 

@@ -1,0 +1,46 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'
+import PawIcon from '../components/PawIcon.astro'
+import {getArchivedRoundups, formatMonth} from '../lib/roundups.js'
+
+// Archived roundups stay online at their own URLs but are out of the lists
+// and the sitemap. This page is the one plain index of them, and is itself
+// noindex so it doesn't become a thin landing page.
+const archived = await getArchivedRoundups()
+---
+
+<BaseLayout
+  title="Archive | Shopping Sloth"
+  description="Older and seasonal Shopping Sloth roundups. They stay online but are no longer updated."
+  robots="noindex, follow"
+>
+  <div class="wrap">
+    <div class="page-head">
+      <div class="eyebrow">
+        <PawIcon size={12} />
+        archive
+      </div>
+      <h1>Archive</h1>
+      <p class="page-lede">Older and seasonal roundups. They stay online but are no longer updated.</p>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="wrap">
+      {
+        archived.length ? (
+          <ul class="archive-list">
+            {archived.map((roundup) => (
+              <li>
+                <a href={`/${roundup.slug}/`}>{roundup.title}</a>
+                <span class="card-meta">{formatMonth(roundup.updatedAt ?? roundup.publishedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div class="empty">Nothing archived right now.</div>
+        )
+      }
+    </div>
+  </section>
+</BaseLayout>

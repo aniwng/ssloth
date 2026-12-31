@@ -49,6 +49,14 @@ export default defineType({
       description: 'Drives the "updated jul 2026" line. Bump on any refresh.',
     }),
     defineField({
+      name: 'archived',
+      title: 'Archived',
+      type: 'boolean',
+      description:
+        'Archived roundups stay online at their URL but are hidden from the home page, lists and sitemap, and search engines are asked not to index them.',
+      initialValue: false,
+    }),
+    defineField({
       name: 'readingMinutes',
       title: 'Reading time (minutes)',
       type: 'number',

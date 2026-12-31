@@ -16,6 +16,7 @@ const ROUNDUP_PROJECTION = `{
   category,
   publishedAt,
   updatedAt,
+  archived,
   readingMinutes,
   intro,
   heroImage,
@@ -66,9 +67,21 @@ export async function getRoundup(slug) {
   return all.find((r) => r.slug === slug) ?? null
 }
 
-export async function getRoundupsByCategory(category) {
+/** Roundups still being kept current. Everything that lists roundups uses this. */
+export async function getActiveRoundups() {
   const all = await getRoundups()
-  return all.filter((r) => r.category === category)
+  return all.filter((r) => r.archived !== true)
+}
+
+/** Archived roundups: still online at their URL, hidden from lists and the sitemap. */
+export async function getArchivedRoundups() {
+  const all = await getRoundups()
+  return all.filter((r) => r.archived === true)
+}
+
+export async function getRoundupsByCategory(category) {
+  const active = await getActiveRoundups()
+  return active.filter((r) => r.category === category)
 }
 
 function sortRoundups(roundups) {

@@ -1,0 +1,222 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import PawIcon from '../../components/PawIcon.astro'
+import {getRoundup} from '../../lib/roundups.js'
+import {getTool, slugToText} from '../../lib/tools.js'
+
+const tool = getTool('air-purifier-room-size')
+const url = new URL(`/tools/${tool.slug}/`, Astro.site).toString()
+const description =
+  'Find the smoke CADR your room needs using the AHAM two-thirds rule, the higher wildfire smoke target, and the air changes per hour a purifier gives.'
+
+const related = await Promise.all(
+  tool.related.map(async (slug) => ({slug, title: (await getRoundup(slug))?.title ?? slugToText(slug)})),
+)
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: tool.title,
+  url,
+  description,
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Any (runs in a web browser)',
+  isAccessibleForFree: true,
+  offers: {'@type': 'Offer', price: '0', priceCurrency: 'USD'},
+}
+---
+
+<BaseLayout title="Air purifier room size calculator | Shopping Sloth" description={description} jsonLd={jsonLd}>
+  <div class="wrap tool-page">
+    <div class="page-head">
+      <div class="eyebrow">
+        <PawIcon size={12} />
+        tool
+      </div>
+      <h1>Air purifier room size calculator</h1>
+      <p class="lede">
+        Enter your room and see the smoke CADR to look for. Or enter a purifier's CADR and see how big a
+        room it suits.
+      </p>
+    </div>
+
+    <form class="tool" id="calc" novalidate onsubmit="return false">
+      <div class="tool-grid">
+        <div>
+          <label for="length">Room length (ft)</label>
+          <input id="length" type="number" inputmode="decimal" min="0" step="any" value="12" />
+        </div>
+        <div>
+          <label for="width">Room width (ft)</label>
+          <input id="width" type="number" inputmode="decimal" min="0" step="any" value="15" />
+        </div>
+        <div>
+          <label for="area">Or floor area directly (sq ft, optional)</label>
+          <input id="area" type="number" inputmode="decimal" min="0" step="any" placeholder="leave blank to use length x width" />
+        </div>
+        <div>
+          <label for="ceiling">Ceiling height (ft)</label>
+          <input id="ceiling" type="number" inputmode="decimal" min="0" step="any" value="8" />
+        </div>
+      </div>
+      <p class="tool-error" id="error" role="alert"></p>
+      <div class="tool-results" id="results" aria-live="polite">
+        <div class="tool-result"><strong id="out-area">-</strong><span>floor area (sq ft)</span></div>
+        <div class="tool-result"><strong id="out-cadr">-</strong><span>minimum smoke CADR (two-thirds rule)</span></div>
+        <div class="tool-result"><strong id="out-wildfire">-</strong><span>smoke CADR for wildfire smoke</span></div>
+      </div>
+
+      <p class="tool-mode">Have a purifier in mind?</p>
+      <div class="tool-grid">
+        <div>
+          <label for="cadr">Its smoke CADR (optional)</label>
+          <input id="cadr" type="number" inputmode="decimal" min="0" step="any" placeholder="for example 150" />
+        </div>
+      </div>
+      <p class="tool-error" id="cadr-error" role="alert"></p>
+      <div class="tool-results" id="cadr-results" aria-live="polite" hidden>
+        <div class="tool-result"><strong id="out-max-room">-</strong><span>largest room it suits (sq ft, two-thirds rule)</span></div>
+        <div class="tool-result"><strong id="out-max-wildfire">-</strong><span>largest room for wildfire smoke (sq ft)</span></div>
+        <div class="tool-result"><strong id="out-ach">-</strong><span>air changes per hour in the room above</span></div>
+      </div>
+    </form>
+
+    <div class="prose">
+      <h2>How this is calculated</h2>
+      <p>
+        AHAM's rule of thumb is that the smoke CADR should be at least two-thirds of the room's floor
+        area in square feet, for an 8 ft ceiling. For wildfire smoke AHAM recommends a smoke CADR equal
+        to the floor area. Floor area is length x width.
+      </p>
+      <p>
+        AHAM and EPA both say a higher ceiling needs a larger purifier but neither gives a number. We
+        scale both targets by ceiling height / 8, which keeps the same air changes per hour. That scaling
+        is our own adjustment, not an AHAM figure.
+      </p>
+      <p>
+        Air changes per hour = CADR x 60 / room volume, with CADR in cubic feet per minute and volume
+        in cubic feet (area x ceiling height). The two-thirds rule works out to 5 air changes per hour
+        at 8 ft.
+      </p>
+      <p>
+        Worked example: a 12 x 15 ft room is 180 sq ft. Two-thirds of 180 is a smoke CADR of 120. For
+        wildfire smoke the target is 180. A purifier with a CADR of 120 in that room (volume 1440 cu ft)
+        gives 120 x 60 / 1440 = 5 air changes per hour.
+      </p>
+
+      <h2>Sources</h2>
+      <ul>
+        <li>
+          <a href="https://ahamverifide.org/ahams-air-filtration-standards/" rel="noopener">AHAM Verifide, Air Filtration Standards</a>:
+          "the CADR of your air cleaner should be equal to at least two-thirds of the room's area", "For
+          wild fire smoke, AHAM recommends a Smoke CADR equal to the size of the room in square feet",
+          and "If your ceilings are higher than 8 feet, an air cleaner rated for a larger room will be
+          necessary."
+        </li>
+        <li>
+          <a href="https://www.epa.gov/wildfires/how-create-cleaner-air-room-home" rel="noopener">U.S. EPA, How to Create a Cleaner Air Room at Home</a>:
+          choose a device with a tobacco smoke CADR "at least two-thirds of the room area" in square feet.
+        </li>
+        <li>
+          <a href="https://www.epa.gov/indoor-air-quality-iaq/guide-air-cleaners-home" rel="noopener">U.S. EPA, Guide to Air Cleaners in the Home</a>:
+          "If you have high ceilings (above 8 feet), you should consider using an air cleaner that is
+          sized for a larger area."
+        </li>
+      </ul>
+
+      <h2>What this can't tell you</h2>
+      <p>
+        AHAM says CADR gives separate scores for tobacco smoke, pollen and dust, so use the smoke score
+        here. Ratings come from a standard test, and a real room has furniture, open doors and its own
+        pollution sources, so treat the numbers as a floor to meet, not a guarantee. They say nothing
+        about filter cost, noise or whether a purifier removes gases and odors.
+      </p>
+
+      <h2>Related roundups</h2>
+      <ul>
+        {related.map((r) => <li><a href={`/${r.slug}/`}>{r.title}</a></li>)}
+      </ul>
+    </div>
+  </div>
+
+  <script is:inline>
+    // calc:start
+    function toNum(v) {
+      if (v === null || v === undefined || String(v).trim() === '') return NaN
+      return Number(v)
+    }
+
+    // Returns {error} or {area, ceiling}. A typed floor area wins over length x width.
+    function readRoom(v) {
+      let area
+      if (v.areaTyped) {
+        if (!Number.isFinite(v.area)) return {error: 'Floor area needs a number.'}
+        if (v.area <= 0) return {error: 'Floor area needs to be more than zero.'}
+        area = v.area
+      } else {
+        if (!Number.isFinite(v.length) || !Number.isFinite(v.width)) {
+          return {error: 'Enter the room length and width, or a floor area.'}
+        }
+        if (v.length <= 0 || v.width <= 0) return {error: 'Length and width need to be more than zero.'}
+        area = v.length * v.width
+      }
+      if (!Number.isFinite(v.ceiling)) return {error: 'Ceiling height needs a number.'}
+      if (v.ceiling <= 0) return {error: 'Ceiling height needs to be more than zero.'}
+      return {area: area, ceiling: v.ceiling}
+    }
+
+    function targets(area, ceiling) {
+      var scale = ceiling / 8
+      return {
+        cadr: Math.ceil((2 / 3) * area * scale - 1e-9),
+        wildfire: Math.ceil(area * scale - 1e-9),
+      }
+    }
+
+    function purifierFit(cadr, area, ceiling) {
+      return {
+        maxRoom: (cadr * 1.5 * 8) / ceiling,
+        maxRoomWildfire: (cadr * 8) / ceiling,
+        ach: (cadr * 60) / (area * ceiling),
+      }
+    }
+    // calc:end
+
+    const $ = (id) => document.getElementById(id)
+    const fmt = (n) => (Math.round(n * 10) / 10).toString()
+
+    function update() {
+      const v = {
+        length: toNum($('length').value),
+        width: toNum($('width').value),
+        area: toNum($('area').value),
+        areaTyped: $('area').value.trim() !== '',
+        ceiling: toNum($('ceiling').value),
+      }
+      const room = readRoom(v)
+      $('error').textContent = room.error || ''
+      $('results').hidden = Boolean(room.error)
+      $('cadr-results').hidden = true
+      $('cadr-error').textContent = ''
+      if (room.error) return
+      const t = targets(room.area, room.ceiling)
+      $('out-area').textContent = fmt(room.area)
+      $('out-cadr').textContent = t.cadr
+      $('out-wildfire').textContent = t.wildfire
+
+      const raw = $('cadr').value.trim()
+      if (raw === '') return
+      const cadr = toNum(raw)
+      if (!Number.isFinite(cadr)) return void ($('cadr-error').textContent = 'CADR needs a number.')
+      if (cadr <= 0) return void ($('cadr-error').textContent = 'CADR needs to be more than zero.')
+      const f = purifierFit(cadr, room.area, room.ceiling)
+      $('out-max-room').textContent = fmt(f.maxRoom)
+      $('out-max-wildfire').textContent = fmt(f.maxRoomWildfire)
+      $('out-ach').textContent = fmt(f.ach)
+      $('cadr-results').hidden = false
+    }
+
+    document.querySelectorAll('#calc input').forEach((el) => el.addEventListener('input', update))
+    update()
+  </script>
+</BaseLayout>
