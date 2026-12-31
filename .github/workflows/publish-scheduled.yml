@@ -43,6 +43,9 @@ jobs:
           PUBLIC_SANITY_PROJECT_ID: ${{ secrets.PUBLIC_SANITY_PROJECT_ID }}
           PUBLIC_SANITY_DATASET: production
           SANITY_WRITE_TOKEN: ${{ secrets.SANITY_WRITE_TOKEN }}
+          # Paused 2026-12-31 while the site shifts from new roundups to tools
+          # and first-hand pieces. Set to 'false' to resume.
+          PAUSE_PUBLISHING: 'true'
         run: node publish-due.js
 
       - name: Trigger deploy
