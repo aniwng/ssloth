@@ -24,6 +24,7 @@ async function getArchivedSlugs() {
       dataset: env.PUBLIC_SANITY_DATASET || 'production',
       apiVersion: '2024-01-01',
       useCdn: false,
+      perspective: 'published',
       token: env.SANITY_READ_TOKEN || undefined,
     })
     return await client.fetch('*[_type=="roundup" && archived==true].slug.current')
